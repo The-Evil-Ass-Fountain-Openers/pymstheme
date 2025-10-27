@@ -27,7 +27,8 @@ with open("TEXTFILE/NORMALROYALE_INI.txt") as fp:
                 subval = current[current.index("(")+1:current.index(")")]
                 current = current[0:current.index("(")]
 
-            data[current] = {"normal": {}}
+            if not current in data:
+                data[current] = {"normal": {}}
             if subval not in data[current]:
                 data[current][subval] = {}
         elif not current:
