@@ -1,7 +1,7 @@
 import os
 import sys
 import subprocess
-from PIL import Image
+from PIL import Image, ImageDraw
 import math
 import shutil
 
@@ -78,6 +78,30 @@ class pstyl:
 
             result.paste(image, (gap, 0))
             return result
+
+    def fade(self, slic, degree, width):
+        # chop slice into each pixel, get its transparency, then make a fade gradient whose max opacity matches, before stitching them back together
+        strips = []
+        data = slic.convert("RGBA").load()
+        w, h = slic.size
+        i = 0
+        while i < h:
+            strip = slic.crop((0, i, 1, i + 1))
+            strip = strip.resize((width, h), Image.NEAREST)
+
+            fade = Image.linear_gradient('L').rotate(degree).resize((width, h))
+
+            strip.putalpha(fade)
+            # Apply the image's opacity again
+            if data[0, i][3] != 255:
+                strip.putalpha(data[0, i][3])
+            strips.append(strip)
+            i+=1
+        result = Image.new(mode="RGBA", size=(width, h))
+        for i in range(0, h):
+            result.paste(strips[i], (0, i))
+        print()
+        return result
 
 
     def generate(self, metrics, name, filename):
@@ -195,9 +219,7 @@ class pstyl:
         startbtnimg.paste(startcntr, (strtbtnsiz[0], 0))
 
         # Create the fade effect
-        startslic = startslic.resize((fadeend1 - fade1, taskbarh), Image.NEAREST)
-        fade = Image.linear_gradient('L').rotate(-90).resize((fadeend1 - fade1, taskbarh))
-        startslic.putalpha(fade)
+        startslic = self.fade(startslic, -90, fadeend1 - fade1)
 
         # Paste the fade effect onto the texture
         startbtnimg.paste(startslic, (fade1, 0))
@@ -239,9 +261,7 @@ class pstyl:
         trayimg.paste(trayrght, (fadeend2 - trayhorsiz[1], 0))
 
         # Create the fade effect
-        trayslic = trayslic.resize((fadeend2 - fade2, taskbarh), Image.NEAREST)
-        fade = Image.linear_gradient('L').rotate(90).resize((fadeend2 - fade2, taskbarh))
-        trayslic.putalpha(fade)
+        trayslic = self.fade(trayslic, 90, fadeend2 - fade2)
 
         # Paste the fade effect onto the texture
         trayimg.paste(trayslic, (0, 0))
