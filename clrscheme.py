@@ -24,10 +24,9 @@ class cls:
     def formatrgb(self, string):
         return string.replace(" ", ",")
 
-    def getmetric(self, string, typ="sysmetrics"):
-        # todo: return metric if in msstyles, else return matching value from windows 98
-        if string in self.metrics[typ]["normal"]:
-            return self.formatrgb(self.metrics[typ]["normal"][string])
+    def getmetric(self, string):
+        if string in self.metrics["sysmetrics"]["normal"]:
+            return self.formatrgb(self.metrics["sysmetrics"]["normal"][string])
         else:
             return self.fallback[string]
 
@@ -124,7 +123,7 @@ class cls:
             result.append("ForegroundPositive=39,174,96")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
-            result.append("[Colors:window]")
+            result.append("[Colors:Window]")
             result.append("BackgroundAlternate=" + self.getmetric("light3d"))
             result.append("BackgroundNormal=" + self.getmetric("btnface"))
             result.append("DecorationFocus=" + self.getmetric("highlight"))

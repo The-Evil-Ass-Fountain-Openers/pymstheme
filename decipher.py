@@ -1,9 +1,14 @@
 #!/usr/bin/python3
 import sys
-import clrscheme
+import os
+import tempfile
+import subprocess
+import clrscheme, plastyle
 filename = sys.argv[1]
+tmpdir = tempfile.mkdtemp()
 if "/" in filename:
     filename = filename.split("/")[-1]
+
 
 def sht(strin):
     if ";" in strin:
@@ -123,29 +128,39 @@ def info(path):
 
     return stylenm, clrschm, fntsize, inis
 
-name, clrschm, fntsize, inis = info("TEXTFILE/THEMES_INI")
+
+# Extract THEMES_INI TEXTFILE from the msstyles
+os.mkdir(tmpdir + "/TEXTFILE")
+p = subprocess.Popen(['wrestool', '--extract', '--type', "TEXTFILE", '--name', "THEMES_INI", '--raw', '--output', tmpdir + "/TEXTFILE/THEMES_INI", sys.argv[1]])
+p.communicate()
+
+name, clrschm, fntsize, inis = info(tmpdir + "/TEXTFILE/THEMES_INI")
 print(name)
 print(clrschm)
 print(fntsize)
 print(inis)
 
 normalsize = list(fntsize.keys())[0]
+clrScheme = clrscheme.cls()
+plaStyle = plastyle.pstyl(tmpdir)
 for ini in inis:
     if inis[ini]["fntsize"] != normalsize:
         continue # Don't bother with larger sizes yet
-    data = parseini("TEXTFILE/%s" % inis[ini]["textfile"])
+    # if inis[ini]["clrschm"] not in clrschm:
+    #     continue # Invalid colour scheme (404)
 
-    print()
-    print("Debug: %s" % ini)
-    for i in data:
-        print(i+":")
-        for ii in data[i]:
-            print("    State:", ii)
-            for iii in data[i][ii]:
-                print("        " + iii + ":", data[i][ii][iii])
+    fil = tmpdir + "/TEXTFILE/%s" % inis[ini]["textfile"]
+    p = subprocess.Popen(['wrestool', '--extract', '--type', "TEXTFILE", '--name', inis[ini]["textfile"], '--raw', '--output', fil, sys.argv[1]])
+    p.communicate()
+    data = parseini(fil)
 
+    themename = "%s: %s" % (name, clrschm[inis[ini]["clrschm"]])
+    themefilename = filename[:-9] + inis[ini]["clrschm"].replace(" ", "")
     print("Generating colour scheme for %s..." % ini)
-    clrname = "%s (%s)" % (clrschm[inis[ini]["clrschm"]], name)
-    clrfilename = filename[:-9] + inis[ini]["clrschm"].replace(" ", "")
-    clrScheme = clrscheme.cls()
-    clrScheme.generate(data, clrname, clrfilename)
+    clrScheme.generate(data, themename, themefilename)
+
+    print("Generating Plasma Style for %s..." % ini)
+    plaStyle.generate(data, themename, themefilename)
+
+
+#os.system("/bin/rm -rf " + tmpdir)
