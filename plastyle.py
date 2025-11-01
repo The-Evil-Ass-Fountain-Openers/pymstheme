@@ -1,7 +1,7 @@
 import os
 import sys
 import subprocess
-from PIL import Image, ImageDraw
+from PIL import Image
 import math
 import shutil
 
@@ -100,7 +100,6 @@ class pstyl:
         result = Image.new(mode="RGBA", size=(width, h))
         for i in range(0, h):
             result.paste(strips[i], (0, i))
-        print()
         return result
 
 
@@ -154,6 +153,8 @@ class pstyl:
         # Load the Taskbar texture
         taskbar = Image.open(self.tmpdir + "/BITMAP/" + tbarbtmbmp)
         taskbarw, taskbarh = taskbar.size # this will be used as the baseline texture height
+        # FIXME: Taskbar height is at minimum 30px, but is managed by the contentmargins of the window list.
+        # Don't forget to resize the Taskbar texture to match, therefore - minimum window list height's 22px.
 
 
         # Prepare the Start Button texture
@@ -288,3 +289,9 @@ class pstyl:
         # Finally, merge them.
         panelbg = Image.alpha_composite(panelbg, paneltx)
         panelbg.save(self.tmpdir + "/%s.png" % filename, format="PNG")
+
+        # Split the left side into top, center and bottom
+
+        # Split the panel itself into top, center and bottom
+
+        # Split the right side into top, center and bottom
