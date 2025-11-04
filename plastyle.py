@@ -1,62 +1,12 @@
 import os
 import sys
-import subprocess
 from PIL import Image
 import math
 import shutil
+import colorsys
+
 
 class pstyl:
-    def __init__(self, tmpdir):
-        self.metrics = None
-        os.mkdir(tmpdir + "/BITMAP")
-        self.tmpdir = tmpdir
-        os.mkdir(self.tmpdir + "/Texture") # FIXME
-        pass #FIXME: what are we gonna do if textures are missing?
-
-    def getfg(self, context):
-        return self.metrics[context]["normal"]["textcolor"].replace(" ", ",")
-
-    def getmargins(self, context, typ):
-        res = self.metrics[context]["normal"][typ].split(", ")
-        for x, i in enumerate(res):
-            res[x] = int(i)
-        return res
-
-    def getbmppath(self, val):
-        return val.upper().replace("\\", "_").replace(".", "_")
-
-    def getbitmap(self, idn):
-        filename = self.metrics[idn]["normal"]["imagefile"]
-        # FIXME: Can we extract them all in 1 fell swoop?
-        if os.path.isfile(self.tmpdir + "/BITMAP/" + filename):
-            return
-        p = subprocess.Popen(['/usr/bin/wrestool', '--extract', '--type', "Bitmap", '--name', filename, '--output', self.tmpdir + "/BITMAP/" + filename, sys.argv[1]])
-        p.communicate()
-        if "transparent" in self.metrics[idn]["normal"] and self.metrics[idn]["normal"]["transparent"] == "True":
-            trans="rgb(255,0,255)"
-            if "transparentcolor" in self.metrics[idn]["normal"]:
-                trans = "rgb(%s)" % self.metrics[idn]["normal"]["transparentcolor"].replace(" ", ",")
-            subprocess.Popen(["/usr/bin/mogrify", "-format", "png", "-transparent", trans, self.tmpdir + "/BITMAP/" + filename]).wait()
-        else:
-            subprocess.Popen(["/usr/bin/mogrify", "-format", "png", self.tmpdir + "/BITMAP/" + filename]).wait()
-        os.remove(self.tmpdir + "/BITMAP/" + filename)
-        shutil.move(self.tmpdir + "/BITMAP/%s.png" % filename, self.tmpdir + "/BITMAP/" + filename)
-        return filename
-
-    def resizeimg(self, image, fullheight, topsizm, btmsizm):
-        w, h = image.size
-        top = image.crop((0, 0, w, topsizm))
-        btm = image.crop((0, h - btmsizm, w, h))
-        ctr = image.crop((0, topsizm, w, h - btmsizm))
-
-        ctr = ctr.resize((w, fullheight - topsizm - btmsizm), Image.NEAREST)
-
-        image = Image.new(mode="RGBA", size=(w, fullheight))
-        image.paste(top, (0, 0))
-        image.paste(ctr, (0, topsizm))
-        image.paste(btm, (0, fullheight - btmsizm))
-        return image
-
     def extendimg(self, image, slic, maxwidth, backwards=False):
         if not backwards:
             w, h = image.size
@@ -79,7 +29,30 @@ class pstyl:
             result.paste(image, (gap, 0))
             return result
 
-    def fade(self, slic, degree, width):
+    def extendimgVert(self, image, slic, maxheight, backwards=False):
+        if not backwards:
+            w, h = image.size
+            gap = maxheight - h
+
+            result = Image.new(mode="RGBA", size=(w, maxheight))
+            result.paste(image, (0, 0))
+
+            dupe = slic.resize((w, gap), Image.NEAREST)
+            result.paste(dupe, (0, h))
+            return result
+        else:
+            w, h = image.size
+            gap = maxheight - h
+
+            result = Image.new(mode="RGBA", size=(w, maxheight))
+            dupe = slic.resize((w, gap), Image.NEAREST)
+            result.paste(dupe, (0, 0))
+
+            result.paste(image, (0, gap))
+            return result
+
+
+    def fade(self, slic, backwards, width):
         # chop slice into each pixel, get its transparency, then make a fade gradient whose max opacity matches, before stitching them back together
         strips = []
         data = slic.convert("RGBA").load()
@@ -87,14 +60,23 @@ class pstyl:
         i = 0
         while i < h:
             strip = slic.crop((0, i, 1, i + 1))
-            strip = strip.resize((width, h), Image.NEAREST)
+            strip = strip.resize((width, 1), Image.NEAREST)
 
-            fade = Image.linear_gradient('L').rotate(degree).resize((width, h))
+            if data[0, i][3] != 0: # Save time and skip colourlessness
+                factor = data[0, i][3] / width
+                if backwards:
+                    begin = 0
+                else:
+                    begin = data[0, i][3]
+                    factor = factor * -1
+                fade = Image.new('L', (width, 1))
+                for x in range(width):
+                    begin += factor
+                    if begin < 0:
+                        begin = 0
+                    fade.putpixel((x, 0), round(begin))
 
-            strip.putalpha(fade)
-            # Apply the image's opacity again
-            if data[0, i][3] != 255:
-                strip.putalpha(data[0, i][3])
+                strip.putalpha(fade)
             strips.append(strip)
             i+=1
         result = Image.new(mode="RGBA", size=(width, h))
@@ -102,79 +84,153 @@ class pstyl:
             result.paste(strips[i], (0, i))
         return result
 
+    def fadeVert(self, slic, backwards, height):
+        strips = []
+        data = slic.convert("RGBA").load()
+        w, h = slic.size
+        i = 0
+        while i < w:
+            strip = slic.crop((i, 0, i + 1, 1))
+            strip = strip.resize((1, height), Image.NEAREST)
 
-    def generate(self, metrics, name, filename):
-        # Note: L R T B, image/sizing margins = margin for texture's edge, content margins = margins surrounding the thing's children
-        self.metrics = metrics
-        # assemble Start Button data
-        strtbtnsiz = self.getmargins("start::button", "sizingmargins")
-        strtbtncnt = self.getmargins("start::button", "contentmargins")
-        strtbtnbmp = self.getbitmap("start::button")
-        strtbtnslices = int(self.metrics["start::button"]["normal"]["imagecount"])
-        # FIXME: check imagelayout (horizontal or vertical)
+            if data[i, 0][3] != 0: # Save time and skip colourlessness
+                factor = data[i, 0][3] / width
+                if backwards:
+                    begin = 0
+                else:
+                    begin = data[i, 0][3]
+                    factor = factor * -1
+                fade = Image.new('L', (1, height))
+                for y in range(height):
+                    begin += factor
+                    if begin < 0:
+                        begin = 0
+                    fade.putpixel((0, y), round(begin))
 
-        # assemble Taskbar data
-        #  bottom
-        tbarbtmsiz = self.getmargins("taskbar.backgroundbottom", "sizingmargins")
-        #tbarbtmcnt = self.getmargins("taskbar.backgroundbottom", "contentmargins")
-        tbarbtmbmp = self.getbitmap("taskbar.backgroundbottom")
-
-        #  top
-        tbartopsiz = self.getmargins("taskbar.backgroundtop", "sizingmargins")
-        #tbartopcnt = self.getmargins("taskbar.backgroundtop", "contentmargins")
-        tbartopbmp = self.getbitmap("taskbar.backgroundtop")
-
-        #  left
-        tbarlefsiz = self.getmargins("taskbar.backgroundleft", "sizingmargins")
-        #tbarlefcnt = self.getmargins("taskbar.backgroundleft", "contentmargins")
-        tbarlefbmp = self.getbitmap("taskbar.backgroundleft")
-
-        #  right
-        tbarrigsiz = self.getmargins("taskbar.backgroundright", "sizingmargins")
-        #tbarrigcnt = self.getmargins("taskbar.backgroundright", "contentmargins")
-        tbarrigbmp = self.getbitmap("taskbar.backgroundright")
-
-        # assemble Tray data
-        #  horizontal
-        trayhorsiz = self.getmargins("traynotifyhoriz::traynotify.background", "sizingmargins")
-        trayhorcnt = self.getmargins("traynotifyhoriz::traynotify.background", "contentmargins")
-        trayhorbmp = self.getbitmap("traynotifyhoriz::traynotify.background")
-
-        #  vertical
-        trayversiz = self.getmargins("traynotifyvert::traynotify.background", "sizingmargins")
-        trayvercnt = self.getmargins("traynotifyvert::traynotify.background", "contentmargins")
-        trayverbmp = self.getbitmap("traynotifyvert::traynotify.background")
-
-        #  colour palette
-        tbarfg = self.getfg("taskbar::toolbar")
-        trayfg = self.getfg("traynotify::clock")
+                strip.putalpha(fade)
+            strips.append(strip)
+            i+=1
+        result = Image.new(mode="RGBA", size=(w, height))
+        for i in range(0, w):
+            result.paste(strips[i], (i, 0))
+        return result
 
 
-        # Load the Taskbar texture
-        taskbar = Image.open(self.tmpdir + "/BITMAP/" + tbarbtmbmp)
-        taskbarw, taskbarh = taskbar.size # this will be used as the baseline texture height
-        # FIXME: Taskbar height is at minimum 30px, but is managed by the contentmargins of the window list.
-        # Don't forget to resize the Taskbar texture to match, therefore - minimum window list height's 22px.
+    def imgToBase(self, path):
+        pass #FIXME
 
 
-        # Prepare the Start Button texture
-        startbtn = Image.open(self.tmpdir + "/BITMAP/" + strtbtnbmp)
-        w, h = startbtn.size
-        h = h / strtbtnslices
-        startbtn = startbtn.crop((0, 0, w, h))
+    def isFgContrast(self, clr1, clr2):
 
-        # Chop off the right sizing margin from the Start Button
-        w = w - strtbtnsiz[1]
-        startbtn = startbtn.crop((0, 0, w, h))
+        h, l, s = colorsys.rgb_to_hls(clr1[0], clr1[1], clr1[2])
+        h, l2, s = colorsys.rgb_to_hls(clr2[0], clr2[1], clr2[2])
 
-        # Calculate Start Button height against the panel's and make adjustments accordingly ahead of later calculations
-        #strtfntheight = int(self.metrics["start::button"]["normal"]["font"].split(", ")[1]) # font size in pt
-        strtfntheight = 20 # From STRING TABLE
-        strtfntheight = max(20, math.ceil(strtfntheight * (96/72))) # 96 DPI
+        if l > l2:
+            return (l - l2) > 0.5
+        else:
+            return (l2 - l) > 0.5
 
-        h = strtbtncnt[2] + strtfntheight + strtbtncnt[3]
-        startbtn = self.resizeimg(startbtn, h, strtbtnsiz[2], strtbtnsiz[3])
 
+    def colourIsLight(self, rgb):
+        # True: Light
+        # False: Dark
+        lumi = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2]
+
+        if lumi > 102:
+            return True
+        else:
+            return False
+
+
+    def BMPColor(self, idn, sizmargins):
+        # Chop off the sizing margins before getting colouring
+        bmp = Image.open(self.tmpdir + "/BITMAP/" + idn)
+        w, h = bmp.size
+        bmp = bmp.crop((sizmargins[0], sizmargins[2], w - sizmargins[1], h - sizmargins[3]))
+
+        # Now get the colour and return it
+        bmp.resize((1, 1))
+        bmp = bmp.convert("RGBA").load()
+        return [bmp[0, 0][0], bmp[0, 0][1], bmp[0, 0][2]]
+
+    def plasmoidColor(self, lighttheme, apps, appsfg, plcs, plcsfg, classictbar, classictbarfg):
+        if lighttheme:
+            if not self.colourIsLight(appsfg):
+                # Start Menu applications list
+                return apps
+            elif not self.colourIsLight(plcsfg):
+                # Start Menu places sidebar
+                return plcs
+            elif not self.colourIsLight(classictbarfg):
+                # Windows Classic active titlebar colour
+                return classictbar
+            else:
+                # Invert the least dark of the 2 dark colours
+                #  Note: if too grey, invert the darker colour anyway
+                h, l, s = colorsys.rgb_to_hls(apps[0], apps[1], apps[2])
+                h2, l2, s2 = colorsys.rgb_to_hls(plcs[0], plcs[1], plcs[2])
+
+                if l > l2 and l > 170 and l < 110:
+                    l = 255 - l
+                    r, g, b = colorsys.hls_to_rgb(h, l, s)
+                    r, g, b = round(r), round(g), round(b) #Convert back to integers
+                    return [r, g, b]
+                else:
+                    l2 = 255 - l2
+                    r, g, b = colorsys.hls_to_rgb(h2, l2, s2)
+                    r, g, b = round(r), round(g), round(b)
+                    return [r, g, b]
+        else:
+            if self.colourIsLight(appsfg):
+                # Start Menu applications list
+                return apps
+            elif self.colourIsLight(plcsfg):
+                # Start Menu places sidebar
+                return plcs
+            elif self.colourIsLight(classictbarfg):
+                # Windows Classic active titlebar colour
+                return classictbar
+            else:
+                # Invert the least bright of the 2 bright colours
+                #  Note: if too grey, invert the lighter colour anyway
+                h, l, s = colorsys.rgb_to_hls(apps[0], apps[1], apps[2])
+                h2, l2, s2 = colorsys.rgb_to_hls(plcs[0], plcs[1], plcs[2])
+
+                if l < l2 and l > 170 and l < 110:
+                    l = 255 - l
+                    r, g, b = colorsys.hls_to_rgb(h, l, s)
+                    r, g, b = round(r), round(g), round(b)
+                    return [r, g, b]
+                else:
+                    l2 = 255 - l2
+                    r, g, b = colorsys.hls_to_rgb(h2, l2, s2)
+                    r, g, b = round(r), round(g), round(b)
+                    return [r, g, b]
+
+
+
+    def genPanel(self, strtbtnbmp, strtbtnsizold, strtbtncntold, taskbarbmp, taskbarsiz, winlsheight, traybmp, traysiz, traycnt, fadel, fadeendl, fader, fadeendr, tools):
+        w, taskbarh = taskbarbmp.size
+        # Calculate intended Taskbar height based on which of the below is highest:
+        #  Tray
+        trayh = traycnt[2] + 16 + traycnt[3]
+        #  Window List
+        taskbarh = max(trayh, winlsheight)
+
+        # Resize the Taskbar and Tray textures to match
+        taskbar = tools.changeheight(taskbarbmp, taskbarh, taskbarsiz[2], taskbarsiz[3])
+        tray = tools.changeheight(traybmp, taskbarh, traysiz[2], traysiz[3])
+
+        # Prepare the bottom layer (the Taskbar texture)
+        taskbarw = fadeendl + w + fadeendr
+        taskbar = tools.changewidth(taskbar, taskbarw, taskbarsiz[0], taskbarsiz[1])
+
+
+        # Prepare the Start Button for the fading
+        w, h = strtbtnbmp.size
+        startbtn = strtbtnbmp
+        strtbtnsiz = [strtbtnsizold[0], strtbtnsizold[1], strtbtnsizold[2], strtbtnsizold[3]]
+        strtbtncnt = [strtbtncntold[0], strtbtncntold[1], strtbtncntold[2], strtbtncntold[3]]
         # If the Start Button is taller than the Taskbar...
         if h > taskbarh:
             diff = h - taskbarh
@@ -192,106 +248,218 @@ class pstyl:
             strtbtncnt[3] = newcnt
         elif h < taskbarh: # but if it is smaller...
             # Then make the Start Button as large as the Taskbar to properly match.
-            startbtn = self.resizeimg(startbtn, taskbarh, strtbtnsiz[2], strtbtnsiz[3])
-        h = taskbarh
-
-        # Figure out the max top and bottom sizingmargins to split up the panel by
-        topmargin = max(tbarbtmsiz[2], strtbtnsiz[2], trayhorsiz[2])
-        btmmargin = max(tbarbtmsiz[3], strtbtnsiz[3], trayhorsiz[3])
+            startbtn = tools.changeheight(startbtn, taskbarh, strtbtnsiz[2], strtbtnsiz[3])
 
 
-        fade1 = 58
-        fadeend1 = 144
-        # Chop the Start Button into its pieces
-        startleft = startbtn.crop((0, 0, strtbtnsiz[0], h))
-        startcntr = startbtn.crop((strtbtnsiz[0], 0, w, h))
-        startslic = startbtn.crop((w - 1, 0, w, h))
-
-        # Add filler to the start button texture width if not wide enough
-        if w < fade1:
-            startcntr = self.extendimg(startcntr, startslic, fade1 - strtbtnsiz[0])
-        elif w > fade1: # Shrink it if too wide
-            startcntr = startcntr.resize((fade1 - strtbtnsiz[0], h), Image.NEAREST)
-        w = fade1
-
-        # Create the Start Button zone-texture
-        startbtnimg = Image.new(mode="RGBA", size=(fadeend1, taskbarh))
-        startbtnimg.paste(startleft, (0, 0))
-        startbtnimg.paste(startcntr, (strtbtnsiz[0], 0))
-
-        # Create the fade effect
-        startslic = self.fade(startslic, -90, fadeend1 - fade1)
-
-        # Paste the fade effect onto the texture
-        startbtnimg.paste(startslic, (fade1, 0))
+        # Record the maximum top and bottom size margins to use later
+        topmargin = max(taskbarsiz[2], strtbtnsiz[2], traysiz[2])
+        btmmargin = max(taskbarsiz[3], strtbtnsiz[3], traysiz[3])
 
 
-        # Prepare the Tray texture
-        tray = Image.open(self.tmpdir + "/BITMAP/" + trayhorbmp)
+        # Chop the Start Button into left, center and fade/extend-slice
+        startleft = startbtn.crop((0, 0, strtbtnsiz[0], taskbarh))
+        startcntr = startbtn.crop((strtbtnsiz[0], 0, w, taskbarh))
+        startslic = startbtn.crop((w - 1, 0, w, taskbarh))
+
+        # Extend the Start Button with filler if not wide enough
+        if w < fadel:
+            startcntr = self.extendimg(startcntr, startslic, fadel - strtbtnsiz[0])
+        elif w > fadel: # Shrink it if too wide
+            startcntr = startcntr.resize((fadel - strtbtnsiz[0], taskbarh), Image.NEAREST)
+        w = fadel
+
+        # Create the second layer and paste the Start Button texture
+        taskbar2 = Image.new(mode="RGBA", size=(taskbarw, taskbarh))
+        taskbar2.paste(startleft, (0, 0))
+        taskbar2.paste(startcntr, (strtbtnsiz[0], 0))
+
+        # Create the Start Button fade
+        startslic = self.fade(startslic, False, fadeendl - fadel)
+
+        # Paste it onto the layer
+        taskbar2.paste(startslic, (fadel, 0))
+
+
         w, h = tray.size
+        # Chop the Tray into right, center and fade/extend-slice
+        trayslic = tray.crop((0, 0, 1, taskbarh))
+        traycntr = tray.crop((0, 0, w - traysiz[1], taskbarh))
+        trayrght = tray.crop((w - traysiz[1], 0, w, taskbarh))
 
-        # Chop off the left sizing margin from the Tray
-        tray = tray.crop((trayhorsiz[0], 0, w, h))
-        w = w - trayhorsiz[0]
+        # Extend the System Tray with filler if not wide enough
+        if w < fader:
+            traycntr = self.extendimg(traycntr, trayslic, fader - traysiz[1], True)
+        elif w > fader: # Shrink it if too wide
+            traycntr = traycntr.resize((fader - traysiz[1], taskbarh), Image.NEAREST)
+        w = fader
 
-        # Ensure the tray's height matches the Taskbar's
-        if h != taskbarh:
-            tray = self.resizeimg(tray, taskbarh, trayhorsiz[2], trayhorsiz[3])
-        h = taskbarh
+        # Paste the System Tray texture
+        taskbar2.paste(trayrght, (taskbarw - traysiz[1], 0))
+        taskbar2.paste(traycntr, (taskbarw - fader, 0))
 
-        # FIXME: Reduce opacity if tray foreground != taskbar foreground
-
-
-        fade2 = 98
-        fadeend2 = 334
-        # Chop the Tray into its pieces
-        trayslic = tray.crop((0, 0, 1, h))
-        traycntr = tray.crop((0, 0, w - trayhorsiz[1], h))
-        trayrght = tray.crop((w - trayhorsiz[1], 0, w, h))
-
-        # Add filler to the tray texture width if not wide enough
-        if w < fade2:
-            traycntr = self.extendimg(traycntr, trayslic, fade2 - trayhorsiz[1], True)
-        elif w > fade2: # Shrink it if too wide
-            traycntr = traycntr.resize((fade2 - trayhorsiz[1], h), Image.NEAREST)
-        w = fade2
-
-        # Create the Tray zone-texture
-        trayimg = Image.new(mode="RGBA", size=(fadeend2, taskbarh))
-        trayimg.paste(traycntr, (fadeend2 - fade2, 0))
-        trayimg.paste(trayrght, (fadeend2 - trayhorsiz[1], 0))
-
-        # Create the fade effect
-        trayslic = self.fade(trayslic, 90, fadeend2 - fade2)
-
-        # Paste the fade effect onto the texture
-        trayimg.paste(trayslic, (0, 0))
+        trayslic = self.fade(trayslic, True, fadeendr - fader)
+        taskbar2.paste(trayslic, (taskbarw - fadeendr, 0))
 
 
-        # Prepare the background layer
-        panelbg = Image.new(mode="RGBA", size=(fadeend1 + taskbarw + fadeend2, taskbarh))
+        # Generate the texture
+        taskbar = Image.alpha_composite(taskbar, taskbar2)
 
-        leftslice = taskbar.crop((0, 0, 1, taskbarh))
-        rightslice = taskbar.crop((taskbarw - 1, 0, taskbarw, taskbarh))
-        leftslice = leftslice.resize((fadeend1, h), Image.NEAREST)
-        rightslice = rightslice.resize((fadeend2, h), Image.NEAREST)
+        # Record the maximum left and right size margins
+        lftmargin = max(fadeendl, taskbarsiz[0])
+        rgtmargin = max(fadeendr, taskbarsiz[1])
 
-        panelbg.paste(leftslice, (0, 0))
-        panelbg.paste(taskbar, (fadeend1, 0))
-        panelbg.paste(rightslice, (fadeend1 + taskbarw, 0))
 
-        # Then the 2nd layer
-        paneltx = Image.new(mode="RGBA", size=(fadeend1 + taskbarw + fadeend2, taskbarh))
+        # Return the generated texture and the recorded margins
+        return taskbar, [lftmargin, rgtmargin, topmargin, btmmargin], taskbarh
 
-        paneltx.paste(startbtnimg, (0, 0))
-        paneltx.paste(trayimg, (fadeend1 + taskbarw, 0))
 
-        # Finally, merge them.
-        panelbg = Image.alpha_composite(panelbg, paneltx)
-        panelbg.save(self.tmpdir + "/%s.png" % filename, format="PNG")
 
-        # Split the left side into top, center and bottom
 
-        # Split the panel itself into top, center and bottom
+    def __init__(self, tmpdir):
+        self.tmpdir = tmpdir
 
-        # Split the right side into top, center and bottom
+    def generate(self, metrics, name, filename, palette, tools):
+        # Note: L R T B, image/sizing margins = margin for texture's edge, content margins = margins surrounding the thing's children
+
+        trantray = False
+        # Assemble the colour palette
+        #  Panel
+        panelfg = tools.getsplitfg("taskbar::toolbar")
+        trantray = self.isFgContrast(panelfg, tools.getsplitfg("traynotify::clock"))
+        # FIXME: add fill hint usage for the textured portions of the colour palette?
+        #  Header
+        headerfg = tools.getsplitfg("startpanel.userpane")
+
+        #  Textboxes
+        # FIXME: Textbox is called Edit.
+
+        #  Buttons
+
+        #  Selection
+
+        #  View
+
+        #  Window Manager
+
+        #  Widget Background
+        lighttheme = not self.colourIsLight(panelfg)
+        strtmenuapps = tools.getbitmap("startpanel.proglist")
+        strtmenuapps = self.BMPColor(strtmenuapps, tools.getmargins("startpanel.proglist", "sizingmargins"))
+        strtmenuappsfg = tools.getsplitfg("startpanel.proglist")
+        strtmenuplcs = tools.getbitmap("startpanel.placeslist")
+        strtmenuplcs = self.BMPColor(strtmenuplcs, tools.getmargins("startpanel.placeslist", "sizingmargins"))
+        strtmenuplcsfg = tools.getsplitfg("startpanel.placeslist")
+        widgetbg = self.plasmoidColor(lighttheme, strtmenuapps, strtmenuappsfg, strtmenuplcs, strtmenuplcsfg, tools.palettergb(palette["activecaption"]), tools.palettergb(palette["captiontext"]))
+
+
+        # Get the Start Button texture and its metrics
+        # Note: There is only 1 Start Button texture regardless of orientation
+        startbtn = tools.getbitmap("start::button")
+        strtbtnsiz = tools.getmargins("start::button", "sizingmargins")
+        strtbtncnt = tools.getmargins("start::button", "contentmargins")
+        slices = int(metrics["start::button"]["normal"]["imagecount"])
+        # FIXME: check imagelayout (horizontal or vertical)
+
+        # Chop the other states out
+        startbtn = Image.open(self.tmpdir + "/BITMAP/" + startbtn)
+        w, h = startbtn.size
+        h = h / slices
+        startbtn = startbtn.crop((0, 0, w, h))
+
+        # Chop the end of the Start Button off
+        w = w - strtbtnsiz[1]
+        strtbtnsiz[1] = 0
+        startbtn = startbtn.crop((0, 0, w, h))
+
+        # Calculate intended Start Button height and resize to match
+        #strtfntheight = int(self.metrics["start::button"]["normal"]["font"].split(", ")[1]) # font size in pt
+        strtfntheight = 20 # From STRING TABLE
+        strtfntheight = math.ceil(strtfntheight * (96/72)) # 96 DPI
+
+        h = strtbtncnt[2] + strtfntheight + strtbtncnt[3]
+        startbtn = tools.changeheight(startbtn, h, strtbtnsiz[2], strtbtnsiz[3])
+
+
+        # Get the data of the horizontal and vertical trays
+        trayhor = tools.getbitmap("traynotifyhoriz::traynotify.background")
+        trayhorsiz = tools.getmargins("traynotifyhoriz::traynotify.background", "sizingmargins")
+        trayhorcnt = tools.getmargins("traynotifyhoriz::traynotify.background", "contentmargins")
+
+        trayver = tools.getbitmap("traynotifyvert::traynotify.background")
+        trayversiz = tools.getmargins("traynotifyvert::traynotify.background", "sizingmargins")
+        trayvercnt = tools.getmargins("traynotifyvert::traynotify.background", "contentmargins")
+
+        trayhor = Image.open(self.tmpdir + "/BITMAP/" + trayhor)
+        trayver = Image.open(self.tmpdir + "/BITMAP/" + trayver)
+
+        # Chop the end of the System Trays off
+        w, h = trayhor.size
+        trayhor = trayhor.crop((trayhorsiz[0], 0, w, h))
+        trayhorsiz[0] = 0
+
+        w, h = trayver.size
+        trayver = trayver.crop((0, trayversiz[2], w, h))
+        trayversiz[2] = 0
+
+
+        # If the tray's foreground contrasts the Taskbar's, reduce the tray's opacity to compensate
+        if trantray:
+            trayhor = trayhor.convert("RGBA")
+            trayhor = trayhor.convert("RGBA")
+            trayhor.putalpha(128)
+            trayver.putalpha(128)
+
+
+        # Get the remaining data of the bottom Taskbar
+        tbarbtm = tools.getbitmap("taskbar.backgroundbottom")
+        tbarbtmsiz = tools.getmargins("taskbar.backgroundbottom", "sizingmargins")
+        #tbarbtmcnt = tools.getmargins("taskbar.backgroundbottom", "contentmargins")
+
+        tbarbtm = Image.open(self.tmpdir + "/BITMAP/" + tbarbtm)
+
+        winlhor = tools.getbitmap("taskband::toolbar.button")
+        winlhorsiz = tools.getmargins("taskband::toolbar.button", "sizingmargins")
+        winlhorcnt = tools.getmargins("taskband::toolbar.button", "contentmargins")
+        # Get the height
+        #winlheight = int(self.metrics["taskband::toolbar"]["normal"]["font"].split(", ")[1]) # font size in pt
+        winlheight = 9 # From STRING TABLE
+        winlheight = math.ceil(winlheight * (96/72))
+        winlheight = winlhorcnt[2] + winlheight + winlhorcnt[3]
+        if (winlhorcnt[2] + 22 + winlhorcnt[3]) > winlheight:
+            # Note: For some reason, in measurements it is 22px instead of 16px, idk why but I'm just going with it:
+            winlheight = winlhorcnt[2] + 22 + winlhorcnt[3]
+
+
+        fadel = 58
+        fadeendl = 144
+        fader = 98
+        fadeendr = 334
+        # Generate bottom Taskbar texture
+        tbarbtm, tbarbtmsiz, tbarbtmheight = self.genPanel(startbtn, strtbtnsiz, strtbtncnt, tbarbtm, tbarbtmsiz, winlheight, trayhor, trayhorsiz, trayhorcnt, fadel, fadeendl, fader, fadeendr, tools)
+
+        # FIXME save the bottom texture
+        tbarbtm.save(self.tmpdir + "/%s bottom.png" % filename, format="PNG")
+
+        # Split the Taskbar into top-left, left, bottom-left, top-center, center, bottom-center, top-right, right, bottom-right and save all
+        #FIXME
+
+
+        # Get the remaining data of the top Taskbar
+        tbartop = tools.getbitmap("taskbar.backgroundtop")
+        tbartopsiz = tools.getmargins("taskbar.backgroundtop", "sizingmargins")
+        #tbartopcnt = tools.getmargins("taskbar.backgroundtop", "contentmargins")
+
+        tbartop = Image.open(self.tmpdir + "/BITMAP/" + tbartop)
+
+        # Repeat with the top Taskbar
+        tbartop, tbartopsiz, tbartopheight = self.genPanel(startbtn, strtbtnsiz, strtbtncnt, tbartop, tbartopsiz, winlheight, trayhor, trayhorsiz, trayhorcnt, fadel, fadeendl, fader, fadeendr, tools)
+
+        # FIXME save the top texture
+        tbartop.save(self.tmpdir + "/%s top.png" % filename, format="PNG")
+
+
+
+
+
+
+

@@ -1,8 +1,16 @@
 import os
 
 class cls:
+    def formatrgb(self, string):
+        return string.replace(" ", ",")
+
+    def getmetric(self, metrics, string):
+        if string in metrics["sysmetrics"]["normal"]:
+            return self.formatrgb(metrics["sysmetrics"]["normal"][string])
+        else:
+            return self.fallback[string]
+
     def __init__(self):
-        self.metrics = None
         self.fallback = {
             "light3d": "223,223,223",
             "btnface": "192,192,192",
@@ -21,18 +29,29 @@ class cls:
             "inactivecaptiontext": "192,192,192"
         }
 
-    def formatrgb(self, string):
-        return string.replace(" ", ",")
 
-    def getmetric(self, string):
-        if string in self.metrics["sysmetrics"]["normal"]:
-            return self.formatrgb(self.metrics["sysmetrics"]["normal"][string])
-        else:
-            return self.fallback[string]
+    def palette(self, metrics):
+        return {
+            "light3d": self.getmetric(metrics, "light3d"),
+            "btnface": self.getmetric(metrics, "btnface"),
+            "btntext": self.getmetric(metrics, "btntext"),
+            "highlight": self.getmetric(metrics, "highlight"),
+            "highlighttext": self.getmetric(metrics, "highlighttext"),
+            "infobk": self.getmetric(metrics, "infobk"),
+            "infotext": self.getmetric(metrics, "infotext"),
+            "window": self.getmetric(metrics, "window"),
+            "windowtext": self.getmetric(metrics, "windowtext"),
+            "activecaption": self.getmetric(metrics, "activecaption"),
+            "gradientactivecaption": self.getmetric(metrics, "gradientactivecaption"),
+            "captiontext": self.getmetric(metrics, "captiontext"),
+            "inactivecaption": self.getmetric(metrics, "inactivecaption"),
+            "gradientinactivecaption": self.getmetric(metrics, "gradientinactivecaption"),
+            "inactivecaptiontext": self.getmetric(metrics, "inactivecaptiontext")
+        }
 
-    def generate(self, sysmetrics, name, filename):
+
+    def generate(self, palette, name, filename):
         with open(os.path.expanduser("~/.local/share/color-schemes/%s.colors" % filename), "w") as fp:
-            self.metrics = sysmetrics
             result = ["[ColorEffects:Disabled]"]
             result.append("Color=56,56,56")
             result.append("ColorAmount=0")
@@ -54,16 +73,16 @@ class cls:
             result.append("IntensityEffect=0")
             result.append("")
             result.append("[Colors:Button]")
-            result.append("BackgroundAlternate=" + self.getmetric("light3d"))
-            result.append("BackgroundNormal=" + self.getmetric("btnface"))
-            result.append("DecorationFocus=" + self.getmetric("highlight"))
-            result.append("DecorationHover=" + self.getmetric("highlight")) # todo
-            result.append("ForegroundActive=" + self.getmetric("highlight"))
-            result.append("ForegroundInactive=" + self.getmetric("highlight")) # todo - 140?
+            result.append("BackgroundAlternate=" + palette["light3d"])
+            result.append("BackgroundNormal=" + palette["btnface"])
+            result.append("DecorationFocus=" + palette["highlight"])
+            result.append("DecorationHover=" + palette["highlight"]) # todo
+            result.append("ForegroundActive=" + palette["highlight"])
+            result.append("ForegroundInactive=" + palette["highlight"]) # todo - 140?
             result.append("ForegroundLink=0,0,255")
             result.append("ForegroundNegative=218,68,83")
             result.append("ForegroundNeutral=198,92,0")
-            result.append("ForegroundNormal=" + self.getmetric("btntext"))
+            result.append("ForegroundNormal=" + palette["btntext"])
             result.append("ForegroundPositive=39,174,96")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
@@ -82,58 +101,58 @@ class cls:
             result.append("ForegroundVisited=61,174,230")
             result.append("")
             result.append("[Colors:Selection]")
-            result.append("BackgroundAlternate=" + self.getmetric("highlight"))
-            result.append("BackgroundNormal=" + self.getmetric("highlight"))
-            result.append("DecorationFocus=" + self.getmetric("highlight"))
-            result.append("DecorationHover=" + self.getmetric("highlight")) # todo
-            result.append("ForegroundActive=" + self.getmetric("highlighttext"))
-            result.append("ForegroundInactive=" + self.getmetric("highlighttext")) #todo
+            result.append("BackgroundAlternate=" + palette["highlight"])
+            result.append("BackgroundNormal=" + palette["highlight"])
+            result.append("DecorationFocus=" + palette["highlight"])
+            result.append("DecorationHover=" + palette["highlight"]) # todo
+            result.append("ForegroundActive=" + palette["highlighttext"])
+            result.append("ForegroundInactive=" + palette["highlighttext"]) #todo
             result.append("ForegroundLink=0,0,255")
             result.append("ForegroundNegative=176,55,69")
             result.append("ForegroundNeutral=246,116,0")
-            result.append("ForegroundNormal=" + self.getmetric("highlighttext"))
+            result.append("ForegroundNormal=" + palette["highlighttext"])
             result.append("ForegroundPositive=23,104,57")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
             result.append("[Colors:Tooltip]")
             result.append("BackgroundAlternate=77,77,77")
-            result.append("BackgroundNormal=" + self.getmetric("infobk"))
-            result.append("DecorationFocus=" + self.getmetric("highlight"))
-            result.append("DecorationHover=" + self.getmetric("highlight")) # todo
-            result.append("ForegroundActive=" + self.getmetric("highlight"))
-            result.append("ForegroundInactive=" + self.getmetric("highlight")) #todo
+            result.append("BackgroundNormal=" + palette["infobk"])
+            result.append("DecorationFocus=" + palette["highlight"])
+            result.append("DecorationHover=" + palette["highlight"]) # todo
+            result.append("ForegroundActive=" + palette["highlight"])
+            result.append("ForegroundInactive=" + palette["highlight"]) #todo
             result.append("ForegroundLink=0,0,255")
             result.append("ForegroundNegative=176,55,69")
             result.append("ForegroundNeutral=246,116,0")
-            result.append("ForegroundNormal=" + self.getmetric("infotext"))
+            result.append("ForegroundNormal=" + palette["infotext"])
             result.append("ForegroundPositive=23,104,57")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
             result.append("[Colors:View]")
-            result.append("BackgroundAlternate=" + self.getmetric("light3d")) # todo - 247?
-            result.append("BackgroundNormal=" + self.getmetric("window"))
-            result.append("DecorationFocus=" + self.getmetric("highlight"))
-            result.append("DecorationHover=" + self.getmetric("highlight")) # todo
-            result.append("ForegroundActive=" + self.getmetric("highlight"))
-            result.append("ForegroundInactive=" + self.getmetric("highlight")) # todo - 140?
+            result.append("BackgroundAlternate=" + palette["light3d"]) # todo - 247?
+            result.append("BackgroundNormal=" + palette["window"])
+            result.append("DecorationFocus=" + palette["highlight"])
+            result.append("DecorationHover=" + palette["highlight"]) # todo
+            result.append("ForegroundActive=" + palette["highlight"])
+            result.append("ForegroundInactive=" + palette["highlight"]) # todo - 140?
             result.append("ForegroundLink=0,0,255")
             result.append("ForegroundNegative=218,68,83")
             result.append("ForegroundNeutral=246,116,0")
-            result.append("ForegroundNormal=" + self.getmetric("windowtext"))
+            result.append("ForegroundNormal=" + palette["windowtext"])
             result.append("ForegroundPositive=39,174,96")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
             result.append("[Colors:Window]")
-            result.append("BackgroundAlternate=" + self.getmetric("light3d"))
-            result.append("BackgroundNormal=" + self.getmetric("btnface"))
-            result.append("DecorationFocus=" + self.getmetric("highlight"))
-            result.append("DecorationHover=" + self.getmetric("highlight")) # todo
-            result.append("ForegroundActive=" + self.getmetric("highlight"))
-            result.append("ForegroundInactive=" + self.getmetric("highlight")) # todo - 140?
+            result.append("BackgroundAlternate=" + palette["light3d"])
+            result.append("BackgroundNormal=" + palette["btnface"])
+            result.append("DecorationFocus=" + palette["highlight"])
+            result.append("DecorationHover=" + palette["highlight"]) # todo
+            result.append("ForegroundActive=" + palette["highlight"])
+            result.append("ForegroundInactive=" + palette["highlight"]) # todo - 140?
             result.append("ForegroundLink=0,0,255")
             result.append("ForegroundNegative=218,68,83")
             result.append("ForegroundNeutral=246,116,0")
-            result.append("ForegroundNormal=" + self.getmetric("windowtext"))
+            result.append("ForegroundNormal=" + palette["windowtext"])
             result.append("ForegroundPositive=39,174,96")
             result.append("ForegroundVisited=128,0,128")
             result.append("")
@@ -146,10 +165,10 @@ class cls:
             result.append("contrast=4")
             result.append("")
             result.append("[WM]")
-            result.append("activeBackground=" + self.getmetric("activecaption"))
-            result.append("activeBlend=" + self.getmetric("gradientactivecaption"))
-            result.append("activeForeground=" + self.getmetric("captiontext"))
-            result.append("inactiveBackground=" + self.getmetric("inactivecaption"))
-            result.append("inactiveBlend=" + self.getmetric("gradientinactivecaption"))
-            result.append("inactiveForeground=" + self.getmetric("inactivecaptiontext"))
+            result.append("activeBackground=" + palette["activecaption"])
+            result.append("activeBlend=" + palette["gradientactivecaption"])
+            result.append("activeForeground=" + palette["captiontext"])
+            result.append("inactiveBackground=" + palette["inactivecaption"])
+            result.append("inactiveBlend=" + palette["gradientinactivecaption"])
+            result.append("inactiveForeground=" + palette["inactivecaptiontext"])
             fp.write("\n".join(result))
