@@ -26,7 +26,8 @@ class cls:
             "captiontext": "255,255,255",
             "inactivecaption": "128,128,128",
             "gradientinactivecaption": "181,181,181",
-            "inactivecaptiontext": "192,192,192"
+            "inactivecaptiontext": "192,192,192",
+            "desktop": "58,110,165"
         }
 
 
@@ -46,7 +47,8 @@ class cls:
             "captiontext": self.getmetric(metrics, "captiontext"),
             "inactivecaption": self.getmetric(metrics, "inactivecaption"),
             "gradientinactivecaption": self.getmetric(metrics, "gradientinactivecaption"),
-            "inactivecaptiontext": self.getmetric(metrics, "inactivecaptiontext")
+            "inactivecaptiontext": self.getmetric(metrics, "inactivecaptiontext"),
+            "desktop": self.getmetric(metrics, "background")
         }
 
 

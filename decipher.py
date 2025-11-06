@@ -3,7 +3,7 @@ import sys
 import os
 import tempfile
 import subprocess
-import clrscheme, plastyle, tools
+import clrscheme, plastyle, laf, tools
 filename = sys.argv[1]
 tmpdir = tempfile.mkdtemp()
 if "/" in filename:
@@ -182,6 +182,7 @@ print(inis)
 
 clrScheme = clrscheme.cls()
 plaStyle = plastyle.pstyl(tmpdir)
+lAf = laf.laf(tmpdir)
 tools = tools.msTools(tmpdir)
 os.mkdir(tmpdir + "/BITMAP")
 for (clrindex, clrid) in enumerate(colors):
@@ -203,7 +204,10 @@ for (clrindex, clrid) in enumerate(colors):
     clrScheme.generate(palette, themename, themefilename)
 
     print("Generating Plasma Style for %s..." % ini)
-    plaStyle.generate(data, themename, themefilename, palette, tools)
+    tbtm, tbarheight = plaStyle.generate(data, themename, themefilename, palette, tools)
+
+    print("Generating Global Theme for %s..." % ini)
+    lAf.generate(data, themename, themefilename, palette, tools, tbtm, tbarheight)
 
 
-#os.system("/bin/rm -rf " + tmpdir)
+os.system("/bin/rm -rf " + tmpdir)
