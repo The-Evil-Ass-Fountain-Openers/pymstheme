@@ -5,9 +5,48 @@
 */
 import QtQuick
 import org.kde.kwin.decoration
-import org.kde.kwin.decorations.plastik
 
 Decoration {
+    property bool leftText: true
+    property int captionButtons: 15
+    property int borderPx: 1
+
+    // original button sizes - used for calculations against captionButtons
+    property var closeSize: [0, 0]
+    property var closeGlyphSizes: {}
+    property var maxiSize: [0, 0]
+    property var maxiGlyphSizes: {}
+    property var restSize: [0, 0]
+    property var restGlyphSizes: {}
+    property var miniSize: [0, 0]
+    property var miniGlyphSizes: {}
+    property var helpSize: [0, 0]
+    property var helpGlyphSizes: {}
+
+    property var closeContent: [0, 0, 0, 0]
+    property var maxiContent: [0, 0, 0, 0]
+    property var restContent: [0, 0, 0, 0]
+    property var miniContent: [0, 0, 0, 0]
+    property var helpContent: [0, 0, 0, 0]
+
+    property var topContent: [0, 0, 0, 0]
+    property var topSizing: [28, 35, 9, 17]
+    property var lefContent: [0, 0, 0, 0]
+    property var lefSizing: [2, 1, 0, 0]
+    property var rigContent: [0, 0, 0, 0]
+    property var rigSizing: [1, 2, 0, 0]
+    property var btmContent: [0, 0, 0, 0]
+    property var btmSizing: [5, 5, 1, 2]
+
+    // separate textures so that, if tall enough due to font, the originally intended size margins can be respected
+    //  (height/width that == sizemargins + 1): texturehere, 0: croppedtexturehere
+    property string topTexture: "top.png"
+    property string lefTexture: "left.png"
+    property string rigTexture: "right.png"
+    property string btmTexture: "bottom.png"
+
+
+	property int borderSize: decorationSettings.borderSize
     function readBorderSize() {
         switch (borderSize) {
         case DecorationOptions.BorderTiny:
@@ -15,199 +54,112 @@ Decoration {
             extendedBorders.setAllBorders(0);
             break;
         case DecorationOptions.BorderLarge:
-            borders.setBorders(8);
+            borders.setBorders(borderPx + 3);
             extendedBorders.setAllBorders(0);
             break;
         case DecorationOptions.BorderVeryLarge:
-            borders.setBorders(12);
+            borders.setBorders(borderPx + 4);
             extendedBorders.setAllBorders(0);
             break;
         case DecorationOptions.BorderHuge:
-            borders.setBorders(18);
+            borders.setBorders(borderPx + 5);
             extendedBorders.setAllBorders(0);
             break;
         case DecorationOptions.BorderVeryHuge:
-            borders.setBorders(27);
+            borders.setBorders(borderPx + 6);
             extendedBorders.setAllBorders(0);
             break;
         case DecorationOptions.BorderOversized:
-            borders.setBorders(40);
+            borders.setBorders(borderPx + 7);
             extendedBorders.setAllBorders(0);
-            break;
-        case DecorationOptions.BorderNoSides:
-            borders.setBorders(4);
-            borders.setSideBorders(1);
-            extendedBorders.setSideBorders(3);
-            break;
-        case DecorationOptions.BorderNone:
-            borders.setBorders(1);
-            extendedBorders.setBorders(3);
             break;
         case DecorationOptions.BorderNormal: // fall through to default
         default:
-            borders.setBorders(4);
+            borders.setBorders(borderPx + 2);
             extendedBorders.setAllBorders(0);
             break;
         }
     }
-    function readConfig() {
-        var titleAlignLeft = decoration.readConfig("titleAlignLeft", true);
-        var titleAlignCenter = decoration.readConfig("titleAlignCenter", false);
-        var titleAlignRight = decoration.readConfig("titleAlignRight", false);
-        if (titleAlignRight) {
-            root.titleAlignment = Text.AlignRight;
-        } else if (titleAlignCenter) {
-            root.titleAlignment = Text.AlignHCenter;
-        } else {
-            if (!titleAlignLeft) {
-                console.log("Error reading title alignment: all alignment options are false");
-            }
-            root.titleAlignment = Text.AlignLeft;
-        }
-        root.animateButtons = decoration.readConfig("animateButtons", true);
-        if (decoration.animationsSupported) {
-            root.animationDuration = 150;
-            root.animateButtons = false;
-        }
-    }
-    ColorHelper {
-        id: colorHelper
-    }
+
+	SystemPalette { id: palette; colorGroup: SystemPalette.Active }
     DecorationOptions {
         id: options
         deco: decoration
     }
-    property int borderSize: decorationSettings.borderSize
-    property alias buttonSize: titleRow.captionHeight
-    property alias titleAlignment: caption.horizontalAlignment
-    property color titleBarColor: options.titleBarColor
+    property var titleAlignment: leftText ? Text.AlignLeft : Text.AlignHCenter
     // set by readConfig after Component completed, ensures that buttons do not flicker
     property int animationDuration: 0
     property bool animateButtons: true
-    Behavior on titleBarColor {
-        ColorAnimation {
-            duration: root.animationDuration
-        }
-    }
     id: root
-    alpha: false
+    alpha: true
     Rectangle {
-        color: root.titleBarColor
+        color: "transparent"
         anchors {
             fill: parent
         }
-        border {
-            width: decoration.client.maximized ? 0 : 2
-            color: colorHelper.shade(root.titleBarColor, ColorHelper.DarkShade)
-        }
-        Rectangle {
+        BorderImage {
             id: borderLeft
             anchors {
                 left: parent.left
-                top: parent.top
-                bottom: parent.bottom
-                leftMargin: 1
-                bottomMargin: 1
-                topMargin: 1
+                top: top.bottom
+                bottom: borderBottom.top
             }
+            source: "left.png"
+            border { left: root.lefSizing[0]; top: root.lefSizing[2]; right: root.lefSizing[1]; bottom: root.lefSizing[3] }
+            horizontalTileMode: BorderImage.Stretch
+            verticalTileMode: BorderImage.Stretch
+            smooth: false
             visible: !decoration.client.maximized
             width: root.borders.left
-            color: root.titleBarColor
-            Rectangle {
-                width: 1
-                anchors {
-                    left: parent.left
-                    top: parent.top
-                    bottom: parent.bottom
-                }
-                color: colorHelper.shade(root.titleBarColor, ColorHelper.LightShade, colorHelper.contrast - (decoration.client.active ? 0.4 : 0.8))
-            }
         }
-        Rectangle {
+        BorderImage {
             id: borderRight
             anchors {
                 right: parent.right
-                top: parent.top
-                bottom: parent.bottom
-                rightMargin: 1
-                bottomMargin: 1
-                topMargin: 1
+                top: top.bottom
+                bottom: borderBottom.top
             }
+            source: "right.png"
+            border { left: root.rigSizing[0]; top: root.rigSizing[2]; right: root.rigSizing[1]; bottom: root.rigSizing[3] }
+            horizontalTileMode: BorderImage.Stretch
+            verticalTileMode: BorderImage.Stretch
+            smooth: false
             visible: !decoration.client.maximized
-            width: root.borders.right -1
-            color: root.titleBarColor
-            Rectangle {
-                width: 1
-                anchors {
-                    bottom: parent.bottom
-                    top: parent.top
-                    right: parent.right
-                }
-                color: colorHelper.shade(root.titleBarColor, ColorHelper.DarkShade, colorHelper.contrast - (decoration.client.active ? 0.4 : 0.8))
-            }
+            width: root.borders.right
         }
-        Rectangle {
+        BorderImage {
             id: borderBottom
             anchors {
-                left: parent.right
-                right: parent.left
+                left: parent.left
+                right: parent.right
                 bottom: parent.bottom
-                leftMargin: 1
-                rightMargin: 1
             }
+            source: "bottom.png"
+            border { left: root.btmSizing[0]; top: root.btmSizing[2]; right: root.btmSizing[1]; bottom: root.btmSizing[3] }
+            horizontalTileMode: BorderImage.Stretch
+            verticalTileMode: BorderImage.Stretch
+            smooth: false
             height: root.borders.bottom
             visible: !decoration.client.maximized
-            color: root.titleBarColor
-            Rectangle {
-                height: 1
-                anchors {
-                    left: parent.left
-                    right: parent.right
-                    bottom: parent.bottom
-                }
-                color: colorHelper.shade(root.titleBarColor, ColorHelper.DarkShade, colorHelper.contrast - (decoration.client.active ? 0.4 : 0.8))
-            }
         }
 
         Rectangle {
             id: top
-            property int topMargin: 1
-            property real normalHeight: titleRow.normalHeight + topMargin + 1
+            property real normalHeight: titleRow.normalHeight + 1
             property real maximizedHeight: titleRow.maximizedHeight + 1
             height: decoration.client.maximized ? maximizedHeight : normalHeight
             anchors {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                topMargin: decoration.client.maximized ? 0 : top.topMargin
-                leftMargin: decoration.client.maximized ? 0 : 2
-                rightMargin: decoration.client.maximized ? 0 : 2
             }
-            gradient: Gradient {
-                id: topGradient
-                GradientStop {
-                    position: 0.0
-                    color: colorHelper.shade(root.titleBarColor, ColorHelper.MidlightShade, colorHelper.contrast - 0.4)
-                }
-                GradientStop {
-                    id: middleGradientStop
-                    position: 4.0/(decoration.client.maximized ? top.maximizedHeight : top.normalHeight)
-                    color: colorHelper.shade(root.titleBarColor, ColorHelper.MidShade, colorHelper.contrast - 0.4)
-                }
-                GradientStop {
-                    position: 1.0
-                    color: root.titleBarColor
-                }
-            }
-            Rectangle {
-                height: 1
-                anchors {
-                    top: top.top
-                    left: top.left
-                    right: top.right
-                }
-                visible: !decoration.client.maximized
-                color: colorHelper.shade(root.titleBarColor, ColorHelper.LightShade, colorHelper.contrast - (decoration.client.active ? 0.4 : 0.8))
+            BorderImage {
+                anchors.fill: parent
+                source: "top.png"
+                border { left: root.btmSizing[0]; top: root.btmSizing[2]; right: root.btmSizing[1]; bottom: root.btmSizing[3] }
+                horizontalTileMode: BorderImage.Stretch
+                verticalTileMode: BorderImage.Stretch
+                smooth: false
             }
 
             Item {
@@ -229,7 +181,7 @@ Decoration {
                 ButtonGroup {
                     id: leftButtonGroup
                     spacing: 1
-                    explicitSpacer: root.buttonSize
+                    explicitSpacer: root.captionButtons
                     menuButton: menuButtonComponent
                     appMenuButton: appMenuButtonComponent
                     minimizeButton: minimizeButtonComponent
@@ -265,11 +217,12 @@ Decoration {
                     font: options.titleFont
                     elide: Text.ElideMiddle
                     renderType: Text.NativeRendering
+                    horizontalAlignment: root.titleAlignment
                 }
                 ButtonGroup {
                     id: rightButtonGroup
                     spacing: 1
-                    explicitSpacer: root.buttonSize
+                    explicitSpacer: root.captionButtons
                     menuButton: menuButtonComponent
                     appMenuButton: appMenuButtonComponent
                     minimizeButton: minimizeButtonComponent
@@ -298,116 +251,93 @@ Decoration {
 
             Rectangle {
                 anchors {
-                    left: parent.left
-                    right: parent.right
-                }
-                height: 1
-                y: top.height - 1
-                visible: decoration.client.maximized
-                color: colorHelper.shade(root.titleBarColor, ColorHelper.MidShade)
-            }
-
-            Rectangle {
-                anchors {
                     fill: parent
-                    leftMargin: root.borders.left - 1
+                    leftMargin: root.borders.left
                     rightMargin: root.borders.right
-                    topMargin: root.borders.top - 1
+                    topMargin: root.borders.top
                     bottomMargin: root.borders.bottom
                 }
-                border {
-                    width: 1
-                    color: colorHelper.shade(root.titleBarColor, ColorHelper.MidShade)
-                }
-                visible: !decoration.client.maximized
-                color: root.titleBarColor
+                color: root.palette.window
             }
         }
     }
 
     Component {
         id: maximizeButtonComponent
-        PlastikButton {
+        TButton {
             objectName: "maximizeButton"
             buttonType: DecorationOptions.DecorationButtonMaximizeRestore
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: keepBelowButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonKeepBelow
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: keepAboveButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonKeepAbove
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: helpButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonQuickHelp
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: minimizeButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonMinimize
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: shadeButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonShade
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: stickyButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonOnAllDesktops
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: closeButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonClose
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component {
         id: menuButtonComponent
         MenuButton {
-            width: root.buttonSize
-            height: root.buttonSize
+            width: 16 //FIXME
+            height: 16
         }
     }
     Component {
         id: appMenuButtonComponent
-        PlastikButton {
+        TButton {
             buttonType: DecorationOptions.DecorationButtonApplicationMenu
-            size: root.buttonSize
+            size: root.captionButtons
         }
     }
     Component.onCompleted: {
-        borders.setBorders(4);
+        borders.setBorders(3);
         borders.setTitle(top.normalHeight);
         maximizedBorders.setTitle(top.maximizedHeight);
-        readBorderSize();
-        readConfig();
-    }
-    Connections {
-        target: decoration
-        function onConfigChanged() {
-            root.readConfig()
-        }
+        root.readBorderSize();
     }
     Connections {
         target: decorationSettings
